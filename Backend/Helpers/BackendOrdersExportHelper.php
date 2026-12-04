@@ -85,7 +85,7 @@ class BackendOrdersExportHelper
         }
 
         $exportTtn = $this->exportParam('export_ttn');
-        if (($exportTtn == '1' || $exportTtn == '2' || $exportTtn === 1 || $exportTtn === 2)
+        if (($exportTtn == '1' || $exportTtn == '2')
             && $this->carriers->available()
         ) {
             $columnsNamesWithTtn = [];
@@ -164,7 +164,7 @@ class BackendOrdersExportHelper
         }
 
         $exportTtn = $this->exportParam('export_ttn');
-        if (($exportTtn == '2' || $exportTtn === 2)
+        if ($exportTtn == '2'
             && $this->carriers->available()
         ) {
             $filter['has_ttn'] = true;
