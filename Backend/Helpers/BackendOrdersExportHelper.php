@@ -11,6 +11,7 @@ use Okay\Modules\Sviat\OrdersExport\Carriers\NumberSource;
 use Okay\Modules\Sviat\OrdersExport\Carriers\RozetkaTracks;
 use Okay\Modules\Sviat\OrdersExport\Carriers\UkrposhtaBarcodes;
 use Okay\Modules\Sviat\OrdersExport\Export\FormulaSafeCsv;
+use Okay\Modules\Sviat\OrdersExport\Filters\BrandOrdersFilter;
 use Okay\Core\EntityFactory;
 use Okay\Core\Modules\Extender\ExtenderFacade;
 use Okay\Core\Modules\Modules;
@@ -37,8 +38,9 @@ class BackendOrdersExportHelper
     private Modules $modules;
 
     private NumberSource $carriers;
+    private BrandOrdersFilter $brandOrders;
 
-    public function __construct(EntityFactory $entityFactory, Request $request, Settings $settings, Modules $modules, ?NumberSource $carriers = null)
+    public function __construct(EntityFactory $entityFactory, Request $request, Settings $settings, Modules $modules, ?NumberSource $carriers = null, ?BrandOrdersFilter $brandOrders = null)
     {
         $this->ordersEntity = $entityFactory->get(OrdersEntity::class);
         $this->purchasesEntity = $entityFactory->get(PurchasesEntity::class);
@@ -56,6 +58,7 @@ class BackendOrdersExportHelper
             new MeestBarcodes($modules),
             new RozetkaTracks($modules),
         );
+        $this->brandOrders = $brandOrders ?? new BrandOrdersFilter($entityFactory);
     }
 
     /** Повертає назви колонок для експорту. */
@@ -170,8 +173,7 @@ class BackendOrdersExportHelper
             $filter['has_ttn'] = true;
         }
 
-        $brandIds = $this->normalizeBrandIds($this->exportParam('brand_ids'));
-        $filter = $this->appendBrandOrdersFilter($filter, $brandIds);
+        $filter = $this->brandOrders->apply($filter, BrandOrdersFilter::brandIds($this->exportParam('brand_ids')));
 
         if ($page == 1) {
             FormulaSafeCsv::putRow($f, $columnsNames, $columnDelimiter);
@@ -222,7 +224,7 @@ class BackendOrdersExportHelper
             // noLimit(): дефолтний select-ліміт 100 записів обрізає покупки на сторінках з багатьма замовленнями.
             $purchasesData = $this->purchasesEntity->noLimit()->find(['order_id' => $ordersIds]);
 
-            $brandIds = $this->normalizeBrandIds($this->exportParam('brand_ids'));
+            $brandIds = BrandOrdersFilter::brandIds($this->exportParam('brand_ids'));
             if (!empty($brandIds)) {
                 $productIds = [];
                 foreach ($purchasesData as $purchase) {
@@ -490,24 +492,6 @@ class BackendOrdersExportHelper
         return $data;
     }
 
-    /** Повертає коректний список ID брендів. */
-    private function normalizeBrandIds($rawBrandIds): array
-    {
-        if (!is_array($rawBrandIds)) {
-            return [];
-        }
-
-        $brandIds = [];
-        foreach ($rawBrandIds as $rawBrandId) {
-            $brandId = (int) $rawBrandId;
-            if ($brandId > 0) {
-                $brandIds[$brandId] = $brandId;
-            }
-        }
-
-        return array_values($brandIds);
-    }
-
     /**
      * Параметри фільтрації експорту: спочатку POST (не губляться при nginx-редиректі без query string), інакше GET.
      */
@@ -518,52 +502,5 @@ class BackendOrdersExportHelper
         }
 
         return $this->request->get($name, $type, $default);
-    }
-
-    private function appendBrandOrdersFilter(array $filter, array $brandIds): array
-    {
-        if (empty($brandIds)) {
-            return $filter;
-        }
-
-        $productIds = $this->productsEntity->noLimit()->cols(['id'])->find(['brand_id' => $brandIds]);
-        if (empty($productIds)) {
-            $filter['id'] = [-1];
-            return $filter;
-        }
-
-        $normalizedProductIds = [];
-        foreach ($productIds as $productId) {
-            $productId = (int) $productId;
-            if ($productId > 0) {
-                $normalizedProductIds[$productId] = $productId;
-            }
-        }
-
-        if (empty($normalizedProductIds)) {
-            $filter['id'] = [-1];
-            return $filter;
-        }
-
-        $purchaseOrderIds = $this->purchasesEntity->noLimit()->cols(['order_id'])->find([
-            'product_id' => array_values($normalizedProductIds),
-        ]);
-
-        if (empty($purchaseOrderIds)) {
-            $filter['id'] = [-1];
-            return $filter;
-        }
-
-        $orderIds = [];
-        foreach ($purchaseOrderIds as $orderId) {
-            $orderId = (int) $orderId;
-            if ($orderId > 0) {
-                $orderIds[$orderId] = $orderId;
-            }
-        }
-
-        $filter['id'] = !empty($orderIds) ? array_values($orderIds) : [-1];
-
-        return $filter;
     }
 }

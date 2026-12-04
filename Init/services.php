@@ -17,6 +17,7 @@ use Okay\Modules\Sviat\OrdersExport\Carriers\NumberSource;
 use Okay\Modules\Sviat\OrdersExport\Carriers\RozetkaTracks;
 use Okay\Modules\Sviat\OrdersExport\Carriers\UkrposhtaBarcodes;
 use Okay\Modules\Sviat\OrdersExport\Extenders\BackendExtender;
+use Okay\Modules\Sviat\OrdersExport\Filters\BrandOrdersFilter;
 use Okay\Modules\Sviat\OrdersExport\Security\AdminIdentity;
 
 return [
@@ -73,6 +74,13 @@ return [
             new SR(Settings::class),
             new SR(Modules::class),
             new SR(NumberSource::class),
+            new SR(BrandOrdersFilter::class),
+        ],
+    ],
+    BrandOrdersFilter::class => [
+        'class' => BrandOrdersFilter::class,
+        'arguments' => [
+            new SR(EntityFactory::class),
         ],
     ],
     BackendExtender::class => [
@@ -80,7 +88,7 @@ return [
         'arguments' => [
             new SR(Settings::class),
             new SR(Request::class),
-            new SR(EntityFactory::class),
+            new SR(BrandOrdersFilter::class),
         ],
     ],
 ];
